@@ -21,13 +21,18 @@ def resolve_device(device_cfg: str = "auto") -> str:
 
 
 def set_seed(seed: int, deterministic: bool = True) -> None:
-    """Set Python, NumPy, and PyTorch seeds with optional deterministic CUDA flags."""
+    """Set Python, NumPy, PyTorch, and Sionna seeds with optional deterministic CUDA flags."""
     os.environ["PYTHONHASHSEED"] = str(seed)
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+    try:
+        import sionna.phy
+        sionna.phy.config.seed = seed
+    except ImportError:
+        pass
     if deterministic:
         os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
         torch.use_deterministic_algorithms(True, warn_only=True)
