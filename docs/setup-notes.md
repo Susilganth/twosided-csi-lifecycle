@@ -29,8 +29,8 @@ python -m venv .venv
 - Sionna `2.2.1` rejects `"cuda"` and requires `"cuda:0"` (handled in `src/utils.py:resolve_device`).
 - PyTorch on Windows emits `triton not found; flop counting will not work for triton kernels` — harmless, no Triton kernels are used.
 
-## Measured Phase 0 Runtimes (RTX 2050 `cuda:0`)
-- **Full CSI dataset generation (`9,000` samples: 6k train / 1k val / 1k test UMi + 1k held-out UMa):** `12.45s`
-- **Two-sided AI training (`25` epochs, batch size `64`):** `~20.9s–21.6s` per bit budget (`16, 32, 64, 128`)
-- **Full `experiments/run_phase0.py` (with cached `.npz` data, all 4 bit budgets + codebook evaluations):** `~1m 36s`
-- **Unit test suite (`pytest -v`, 9 tests):** `3.63s`
+## Measured Phase 0 Hardened Runtimes (RTX 2050 `cuda:0`)
+- **Full CSI dataset generation (`29,000` drop-disjoint samples: 20k train / 3k val / 3k test UMi + 3k held-out UMa):** `~15s`
+- **Two-sided AI training (`35` epochs, `batch_size=256`, `lr=2e-3`):** `~70s–166s` per `(bit_budget, seed)` run
+- **Full `experiments/run_phase0.py` (4 bit budgets × 3 seeds = 12 runs + Type-II codebook evaluations):** `1507.38s` (`~25m 07s`)
+- **Unit test suite (`pytest -v`, 11 tests):** `3.65s`

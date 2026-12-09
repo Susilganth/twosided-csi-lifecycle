@@ -7,7 +7,7 @@
 
 1. **Create a local virtual environment and install dependencies (Python 3.13, Windows CUDA 12.8):**
    ```powershell
-   git clone -b phase0-baseline https://github.com/Susilganth/twosided-csi-lifecycle.git
+   git clone -b phase0-hardening https://github.com/Susilganth/twosided-csi-lifecycle.git
    cd twosided-csi-lifecycle
    python -m venv .venv
    .\.venv\Scripts\python.exe -m pip install --upgrade pip
