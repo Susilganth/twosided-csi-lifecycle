@@ -1,0 +1,2 @@
+# Optional cross-simulator dataset toolchain (for Phase 1+ held-out tests)
+DeepMIMO==4.0.5
