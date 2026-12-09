@@ -54,8 +54,9 @@ def codebook_reconstruct(
         proj = torch.matmul(h_sb.conj(), codebook.T)  # (B, K)
         best_idx = torch.argmax(torch.abs(proj), dim=1)  # (B,)
         chosen = codebook[best_idx]  # (B, N_t)
-        # Optimal scalar projection per subcarrier in subband (or constant beam)
-        h_hat[:, :, s0:s1] = chosen.unsqueeze(2).expand(-1, -1, sb_size)
+        # Optimal complex projection onto selected DFT beam for MMSE reconstruction
+        alpha = torch.sum(chosen.conj() * h_sb, dim=1, keepdim=True)  # (B, 1)
+        h_hat[:, :, s0:s1] = (chosen * alpha).unsqueeze(2).expand(-1, -1, sb_size)
 
     # Unit Frobenius norm per sample
     norms = torch.linalg.norm(h_hat.reshape(bsz, -1), dim=1).clamp_min(1e-8)
