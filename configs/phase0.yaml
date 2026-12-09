@@ -1,0 +1,48 @@
+# Phase 0 baseline configuration
+seed: 42
+deterministic: true
+device: "auto" # "auto" | "cuda" | "cpu"
+
+data:
+  data_dir: "data"
+  carrier_frequency_hz: 3.5e9
+  subcarrier_spacing_hz: 30000.0
+  num_subcarriers: 32
+  bs_rows: 4
+  bs_cols: 4
+  polarization: "single"
+  o2i_model: "low"
+  direction: "downlink"
+  gen_batch_size: 100
+  primary_scenario: "umi"
+  heldout_scenario: "uma"
+  splits:
+    train: 6000
+    val: 1000
+    test: 1000
+    heldout_test: 1000
+  split_seed_offsets:
+    train: 1000
+    val: 2000
+    test: 3000
+    heldout_test: 4000
+
+model:
+  latent_dim: 64
+  hidden_dim: 256
+  bit_budgets: [16, 32, 64, 128]
+  quantizer_bits_per_dim: 2
+
+training:
+  batch_size: 64
+  epochs: 25
+  lr: 1.0e-3
+  weight_decay: 1.0e-5
+
+metrics:
+  snr_db: 10.0
+
+results:
+  summary_csv: "experiments/results/phase0_summary.csv"
+  summary_md: "experiments/results/phase0_summary.md"
+  raw_dir: "experiments/results/raw"
