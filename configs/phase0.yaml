@@ -1,4 +1,4 @@
-# Phase 0 baseline configuration
+# Phase 0 hardened baseline configuration
 seed: 42
 deterministic: true
 device: "auto" # "auto" | "cuda" | "cpu"
@@ -13,30 +13,30 @@ data:
   polarization: "single"
   o2i_model: "low"
   direction: "downlink"
-  gen_batch_size: 100
+  gen_batch_size: 200
   primary_scenario: "umi"
   heldout_scenario: "uma"
   splits:
-    train: 6000
-    val: 1000
-    test: 1000
-    heldout_test: 1000
-  split_seed_offsets:
-    train: 1000
-    val: 2000
+    train: 20000
+    val: 3000
     test: 3000
-    heldout_test: 4000
+    heldout_test: 3000
+
+sequences:
+  num_drops: 10
+  num_slots: 10
+  slot_duration_s: 0.0005 # 0.5 ms slot
+  speeds_mps: [1.0, 15.0] # pedestrian, vehicular
 
 model:
-  latent_dim: 64
   hidden_dim: 256
   bit_budgets: [16, 32, 64, 128]
-  quantizer_bits_per_dim: 2
 
 training:
-  batch_size: 64
-  epochs: 25
-  lr: 1.0e-3
+  train_seeds: [42, 43, 44]
+  batch_size: 256
+  epochs: 35
+  lr: 2.0e-3
   weight_decay: 1.0e-5
 
 metrics:
