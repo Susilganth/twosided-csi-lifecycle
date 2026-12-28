@@ -93,6 +93,7 @@ def run_task0b(cfg: Dict) -> pd.DataFrame:
             run_cfg = yaml.safe_load(yaml.dump(cfg))
             run_cfg["training"]["epochs"] = epochs
             run_cfg["model"]["hidden_dim"] = hidden_dim
+            run_cfg["results"]["raw_dir"] = str(Path(cfg["results"]["raw_dir"]) / "_task0b")
             mt, mh, t_s, conv = train_and_evaluate_two_sided(
                 train_x, val_x, test_x, held_x, bit_budget=b, seed=42, cfg=run_cfg, device=device
             )
