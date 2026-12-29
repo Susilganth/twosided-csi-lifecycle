@@ -346,6 +346,31 @@ def plot_scenario_and_mismatch_summary(out_dir: Path) -> None:
     plt.close(fig)
 
 
+def plot_all_budget_mismatch_heatmaps(out_dir: Path) -> None:
+    df = pd.read_csv("experiments/results/phase1_fault_campaign.csv")
+    order = ["v0", "v_seed", "v_under", "v_uma"]
+    fig, axes = plt.subplots(2, 2, figsize=(10.5, 8.8), constrained_layout=True)
+    for ax, b in zip(axes.flat, [16, 32, 64, 128]):
+        mm = df[(df["fault_type"] == "version_mismatch") & (df["bit_budget"] == b)].copy()
+        mm[["enc", "dec"]] = mm["severity"].str.split("->", expand=True)
+        piv = mm.pivot(index="enc", columns="dec", values="nmse_db").reindex(index=order, columns=order)
+        im = ax.imshow(piv.values, cmap="viridis_r", vmin=-12, vmax=4)
+        ax.set_xticks(range(len(order)))
+        ax.set_xticklabels(order)
+        ax.set_yticks(range(len(order)))
+        ax.set_yticklabels(order)
+        ax.set_xlabel("Decoder Version")
+        ax.set_ylabel("Encoder Version")
+        ax.set_title(f"B = {b} bits (NMSE dB)")
+        for i in range(len(order)):
+            for j in range(len(order)):
+                ax.text(j, i, f"{piv.values[i, j]:.2f}", ha="center", va="center", color="white", fontweight="bold", fontsize=8.5)
+    fig.colorbar(im, ax=axes.ravel().tolist(), shrink=0.8, label="NMSE (dB)")
+    fig.suptitle("Encoder x Decoder Version Mismatch Matrices Across All Bit Budgets", fontweight="bold")
+    fig.savefig(out_dir / "phase1_version_mismatch_all_budgets.png", dpi=200)
+    plt.close(fig)
+
+
 def main() -> None:
     out_dir = Path("experiments/results/plots")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -355,7 +380,8 @@ def main() -> None:
     plot_csi_visual_comparison(out_dir)
     plot_rate_vs_fault_panel(out_dir)
     plot_scenario_and_mismatch_summary(out_dir)
-    print(f"Generated 6 visual/pictorial figures in {out_dir}")
+    plot_all_budget_mismatch_heatmaps(out_dir)
+    print(f"Generated 7 visual/pictorial figures in {out_dir}")
 
 
 if __name__ == "__main__":

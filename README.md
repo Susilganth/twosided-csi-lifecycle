@@ -29,7 +29,15 @@
    ```
    *(Add `--device cpu` to force CPU execution.)*
 
-   Outputs are written to `experiments/results/phase0_summary.csv` and `experiments/results/phase0_summary.md`.
+4. **Run Phase 1 fault campaign, plots, and visual guide:**
+   ```powershell
+   .\.venv\Scripts\python.exe -m experiments.run_task0 --config configs/phase0.yaml
+   .\.venv\Scripts\python.exe -m experiments.run_phase1_campaign --config configs/phase0.yaml
+   .\.venv\Scripts\python.exe -m experiments.plot_phase1
+   .\.venv\Scripts\python.exe -m experiments.plot_visuals
+   ```
+
+   Outputs are written to `experiments/results/` (`phase0_summary.csv`, `phase1_fault_campaign.csv`, `phase1_crossovers.csv`, `plots/`). See [docs/visual_guide.md](docs/visual_guide.md), [docs/fault_taxonomy.md](docs/fault_taxonomy.md), and [docs/monitor_design.md](docs/monitor_design.md).
 
 ## Repository Layout
 - `configs/` — YAML experiment configs (`phase0.yaml`)
