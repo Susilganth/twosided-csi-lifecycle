@@ -1,5 +1,5 @@
-policy,nmse_db,sgcs,rate_bps_hz,genie_rate_bps_hz,num_switches
-always_ai,-2.174,0.7794,2.699,3.4228,0
-always_legacy,-5.082,0.9315,3.2352,3.4228,0
-monitor_fallback,-5.427,0.9279,3.2223,3.4228,2
-oracle_fallback,-5.936,0.9377,3.249,3.4228,0
+policy,nmse_db_mean,nmse_db_std,sgcs_mean,sgcs_std,rate_mean,rate_std,genie_rate,switches_mean
+always_ai,-0.914,0.058,0.775,0.001,2.6882,0.0027,3.421,0.0
+always_legacy,-2.631,0.0,0.9087,0.0,3.1586,0.0,3.421,0.0
+monitor_fallback,-2.578,0.069,0.8976,0.0009,3.1203,0.002,3.421,4.0
+oracle_fallback,-3.068,0.007,0.914,0.0007,3.1703,0.0023,3.421,0.0

@@ -26,11 +26,11 @@ Window size `W=16` reports, calibrated on `umi_val.npz` only (`target_fpr=0.05`)
   - **decoder:** Cause=decoder (conf=0.49, anomaly_score=1.38). Top gNB observables: peak_to_mean_ratio (z=+3.43: reconstructed channel energy concentration shifted); bit_entropy_mean (z=-1.18: mean payload bit entropy shifted (quantizer collapse or bit bias)); bit_prob_l2 (z=+1.07: payload bit marginal distribution diverged from UMi reference). Action: FALLBACK_TO_LEGACY.
   - **environment:** Cause=environment (conf=0.62, anomaly_score=3.46). Top gNB observables: bit_entropy_mean (z=-6.30: mean payload bit entropy shifted (quantizer collapse or bit bias)); bit_prob_l2 (z=+5.01: payload bit marginal distribution diverged from UMi reference); temporal_autocorr (z=+3.50: consecutive CSI frames abnormally static or decorrelated). Action: FALLBACK_TO_LEGACY.
 
-## Phase 4: Closed-Loop Fallback Evaluation (`B=64`, 1,120 slots across 7 regimes)
+## Phase 4: Closed-Loop Fallback Evaluation (`B=64`, 3 seeds, 1,280 slots across 8 regimes)
 
-| policy | nmse_db | sgcs | rate_bps_hz | genie_rate_bps_hz | num_switches |
-| --- | --- | --- | --- | --- | --- |
-| always_ai | -2.174 | 0.7794 | 2.699 | 3.4228 | 0 |
-| always_legacy | -5.082 | 0.9315 | 3.2352 | 3.4228 | 0 |
-| monitor_fallback | -5.427 | 0.9279 | 3.2223 | 3.4228 | 2 |
-| oracle_fallback | -5.936 | 0.9377 | 3.249 | 3.4228 | 0 |
+| policy | nmse_db_mean | nmse_db_std | sgcs_mean | rate_mean | rate_std | genie_rate | switches_mean |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| always_ai | -0.914 | 0.058 | 0.775 | 2.6882 | 0.0027 | 3.421 | 0.0 |
+| always_legacy | -2.631 | 0.0 | 0.9087 | 3.1586 | 0.0 | 3.421 | 0.0 |
+| monitor_fallback | -2.578 | 0.069 | 0.8976 | 3.1203 | 0.002 | 3.421 | 4.0 |
+| oracle_fallback | -3.068 | 0.007 | 0.914 | 3.1703 | 0.0023 | 3.421 | 0.0 |

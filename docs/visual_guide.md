@@ -42,9 +42,21 @@ flowchart LR
 
 ![Scenario Shift and Version Mismatch Summary](../experiments/results/plots/phase1_scenario_and_mismatch_summary.png)
 
+![All-Budget Version Mismatch Heatmaps](../experiments/results/plots/phase1_version_mismatch_all_budgets.png)
+
 ---
 
-## 5. Regenerating Figures in Python or MATLAB
+## 5. Phases 2–4: gNB Monitor, Attribution & Closed-Loop Fallback
+
+![Phase 2 Monitor AUROC](../experiments/results/plots/phase2_monitor_auroc.png)
+
+![Phase 3 Attribution Confusion Matrix](../experiments/results/plots/phase3_attribution_confusion.png)
+
+![Phase 4 Closed-Loop Timeline](../experiments/results/plots/phase4_closed_loop_timeline.png)
+
+---
+
+## 6. Regenerating Figures in Python or MATLAB
 - **Python (runs in `.venv`):**
   ```powershell
   .\.venv\Scripts\python.exe -m experiments.plot_visuals

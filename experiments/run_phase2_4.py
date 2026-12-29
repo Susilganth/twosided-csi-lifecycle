@@ -230,109 +230,143 @@ def run_phase2_4(cfg: Dict) -> None:
     overall_acc = float(np.mean([p == t for p, t in zip(preds, y_te)]))
 
     # =========================================================================
-    # PHASE 4: Closed-Loop Fallback Switching Simulation (B=64, 1120 slots)
+    # PHASE 4: Closed-Loop Fallback Switching Simulation (B=64, 3 seeds, 1280 slots)
     # =========================================================================
-    # 70 windows x 16 samples = 1,120 samples from test_x / dm_x
     w = 16
-    segments = [
-        ("Clean UMi", "clean", test_x[0:160]),
-        ("Bit Error (BER=0.15)", "ber", test_x[160:320]),
-        ("Recovery UMi", "clean", test_x[320:480]),
-        ("Coarse Quant (drop=0.5)", "coarse", test_x[480:640]),
-        ("Version Mismatch (v0->v_seed)", "mismatch", test_x[640:800]),
-        ("DeepMIMO Shift", "deepmimo", dm_x[0:160]),
-        ("Recovery UMi", "clean", test_x[800:960]),
-    ]
-
-    ctrl = FallbackController(
-        enter_threshold=mon64.threshold,
-        exit_threshold=mon64.threshold * 0.85,
-        enter_patience=2,
-        exit_patience=3,
+    seq_veh_p4 = torch.from_numpy(
+        generate_csi_sequences("umi", 160, 6, 0.0005, 15.0, seed=9055, data_cfg=cfg["data"], device=device)
     )
+    h_stale_veh, h_cur_veh = StaleReportFault().apply(seq_veh_p4, {"severity": 5, "seed": 42}).value
 
-    tl_rows: List[Dict] = []
-    ai_preds_all, leg_preds_all, mon_preds_all, ora_preds_all, ref_all = [], [], [], [], []
-    win_idx = 0
-    for seg_name, seg_type, seg_x in segments:
-        for start in range(0, len(seg_x), w):
-            wx = seg_x[start : start + w]
-            # Legacy Type-II (protected fallback control channel)
-            w_leg = codebook_reconstruct(wx, bit_budget=b_p3)
-            if seg_type in ("clean", "deepmimo"):
-                w_bits, w_ai = _encode_decode(m0, wx, device)
-            elif seg_type == "ber":
-                b_raw, _ = _encode_decode(m0, wx, device)
-                w_bits = bit_err_inj.apply(b_raw, {"severity": 0.15, "mode": "independent", "seed": 42 + win_idx}).value
-                with torch.no_grad():
-                    w_ai = m0.decode_bits(w_bits.to(device)).cpu()
-            elif seg_type == "coarse":
-                b_raw, _ = _encode_decode(m0, wx, device)
-                w_bits = coarse_inj.apply(b_raw, {"severity": 0.50, "fill_val": 0.5, "seed": 42 + win_idx}).value
-                with torch.no_grad():
-                    w_ai = m0.decode_bits(w_bits.to(device)).cpu()
-            elif seg_type == "mismatch":
-                mm_m = mismatch_inj.apply((m_seed, m0), {"enc_version": "v_seed", "dec_version": "v0", "seed": 42}).value
-                w_bits, w_ai = _encode_decode(mm_m, wx, device)
-            else:
-                raise ValueError(seg_type)
+    train_seeds = [int(s) for s in cfg["training"]["train_seeds"]]
+    p4_seed_rows: List[Dict] = []
+    tl_df = None
 
-            rep = mon64.score_window(w_bits, w_ai)
-            mode = ctrl.step(rep.anomaly_score)
-            w_mon = w_ai if mode == "AI" else w_leg
+    for s_idx, s in enumerate(train_seeds):
+        ms = _load_model(raw_dir / f"two_sided_B{b_p3}_seed{s}.pt", b_p3, hidden_dim, device)
+        mon_s = GNBMonitor(window_size=16).fit(*_encode_decode(ms, val_x, device))
+        mon_s.calibrate_threshold(*_encode_decode(ms, val_x, device), target_fpr=0.05)
 
-            m_ai = evaluate_all_metrics(wx, w_ai, snr_db=snr_db)
-            m_leg = evaluate_all_metrics(wx, w_leg, snr_db=snr_db)
-            m_mon = evaluate_all_metrics(wx, w_mon, snr_db=snr_db)
-            w_ora = w_ai if m_ai["nmse_linear"] <= m_leg["nmse_linear"] else w_leg
+        segments = [
+            ("Clean UMi", "clean", test_x[0:160], test_x[0:160]),
+            ("Bit Error (BER=0.15)", "ber", test_x[160:320], test_x[160:320]),
+            ("Recovery UMi", "clean", test_x[320:480], test_x[320:480]),
+            ("Coarse Quant (drop=0.5)", "coarse", test_x[480:640], test_x[480:640]),
+            ("Stale Vehicular (k=5)", "stale", h_stale_veh, h_cur_veh),
+            ("Version Mismatch (v0->v_seed)", "mismatch", test_x[640:800], test_x[640:800]),
+            ("DeepMIMO Shift", "deepmimo", dm_x[0:160], dm_x[0:160]),
+            ("Recovery UMi", "clean", test_x[800:960], test_x[800:960]),
+        ]
 
-            ai_preds_all.append(w_ai)
-            leg_preds_all.append(w_leg)
-            mon_preds_all.append(w_mon)
-            ora_preds_all.append(w_ora)
-            ref_all.append(wx)
+        ctrl = FallbackController(
+            enter_threshold=mon_s.threshold,
+            exit_threshold=mon_s.threshold * 0.85,
+            enter_patience=2,
+            exit_patience=3,
+        )
 
-            tl_rows.append(
+        tl_rows: List[Dict] = []
+        ai_preds_all, leg_preds_all, mon_preds_all, ora_preds_all, ref_all = [], [], [], [], []
+        win_idx = 0
+        for seg_name, seg_type, in_x, tgt_x in segments:
+            for start in range(0, len(in_x), w):
+                wx_in = in_x[start : start + w]
+                wx_tgt = tgt_x[start : start + w]
+                w_leg = codebook_reconstruct(wx_in, bit_budget=b_p3)
+                if seg_type in ("clean", "deepmimo", "stale"):
+                    w_bits, w_ai = _encode_decode(ms, wx_in, device)
+                elif seg_type == "ber":
+                    b_raw, _ = _encode_decode(ms, wx_in, device)
+                    w_bits = bit_err_inj.apply(b_raw, {"severity": 0.15, "mode": "independent", "seed": 42 + win_idx}).value
+                    with torch.no_grad():
+                        w_ai = ms.decode_bits(w_bits.to(device)).cpu()
+                elif seg_type == "coarse":
+                    b_raw, _ = _encode_decode(ms, wx_in, device)
+                    w_bits = coarse_inj.apply(b_raw, {"severity": 0.50, "fill_val": 0.5, "seed": 42 + win_idx}).value
+                    with torch.no_grad():
+                        w_ai = ms.decode_bits(w_bits.to(device)).cpu()
+                elif seg_type == "mismatch":
+                    other = m_seed if s != 43 else m0
+                    mm_m = mismatch_inj.apply((other, ms), {"enc_version": "v_other", "dec_version": f"v_{s}", "seed": 42}).value
+                    w_bits, w_ai = _encode_decode(mm_m, wx_in, device)
+                else:
+                    raise ValueError(seg_type)
+
+                rep = mon_s.score_window(w_bits, w_ai)
+                mode = ctrl.step(rep.anomaly_score)
+                w_mon = w_ai if mode == "AI" else w_leg
+
+                m_ai = evaluate_all_metrics(wx_tgt, w_ai, snr_db=snr_db)
+                m_leg = evaluate_all_metrics(wx_tgt, w_leg, snr_db=snr_db)
+                m_mon = evaluate_all_metrics(wx_tgt, w_mon, snr_db=snr_db)
+                w_ora = w_ai if m_ai["nmse_linear"] <= m_leg["nmse_linear"] else w_leg
+
+                ai_preds_all.append(w_ai)
+                leg_preds_all.append(w_leg)
+                mon_preds_all.append(w_mon)
+                ora_preds_all.append(w_ora)
+                ref_all.append(wx_tgt)
+
+                if s_idx == 0:
+                    tl_rows.append(
+                        {
+                            "window": win_idx,
+                            "regime": seg_name,
+                            "anomaly_score": round(rep.anomaly_score, 3),
+                            "threshold": round(mon_s.threshold, 3),
+                            "active_mode": mode,
+                            "ai_nmse_db": round(m_ai["nmse_db"], 3),
+                            "legacy_nmse_db": round(m_leg["nmse_db"], 3),
+                            "monitor_fallback_nmse_db": round(m_mon["nmse_db"], 3),
+                            "ai_rate": round(m_ai["rate_bps_hz"], 4),
+                            "legacy_rate": round(m_leg["rate_bps_hz"], 4),
+                            "monitor_fallback_rate": round(m_mon["rate_bps_hz"], 4),
+                        }
+                    )
+                win_idx += 1
+
+        if s_idx == 0:
+            tl_df = pd.DataFrame(tl_rows)
+            tl_df.to_csv("experiments/results/phase4_timeline.csv", index=False)
+
+        ref_t = torch.cat(ref_all, dim=0)
+        for pol_name, est_list in [
+            ("always_ai", ai_preds_all),
+            ("always_legacy", leg_preds_all),
+            ("monitor_fallback", mon_preds_all),
+            ("oracle_fallback", ora_preds_all),
+        ]:
+            est_t = torch.cat(est_list, dim=0)
+            m = evaluate_all_metrics(ref_t, est_t, snr_db=snr_db)
+            p4_seed_rows.append(
                 {
-                    "window": win_idx,
-                    "regime": seg_name,
-                    "anomaly_score": round(rep.anomaly_score, 3),
-                    "threshold": round(mon64.threshold, 3),
-                    "active_mode": mode,
-                    "ai_nmse_db": round(m_ai["nmse_db"], 3),
-                    "legacy_nmse_db": round(m_leg["nmse_db"], 3),
-                    "monitor_fallback_nmse_db": round(m_mon["nmse_db"], 3),
-                    "ai_rate": round(m_ai["rate_bps_hz"], 4),
-                    "legacy_rate": round(m_leg["rate_bps_hz"], 4),
-                    "monitor_fallback_rate": round(m_mon["rate_bps_hz"], 4),
+                    "policy": pol_name,
+                    "seed": s,
+                    "nmse_db": m["nmse_db"],
+                    "sgcs": m["sgcs"],
+                    "rate_bps_hz": m["rate_bps_hz"],
+                    "genie_rate_bps_hz": m["genie_rate_bps_hz"],
+                    "num_switches": ctrl.num_switches if pol_name == "monitor_fallback" else 0,
                 }
             )
-            win_idx += 1
 
-    tl_df = pd.DataFrame(tl_rows)
-    tl_df.to_csv("experiments/results/phase4_timeline.csv", index=False)
-
-    ref_t = torch.cat(ref_all, dim=0)
-    p4_rows = []
-    for pol_name, est_list in [
-        ("always_ai", ai_preds_all),
-        ("always_legacy", leg_preds_all),
-        ("monitor_fallback", mon_preds_all),
-        ("oracle_fallback", ora_preds_all),
-    ]:
-        est_t = torch.cat(est_list, dim=0)
-        m = evaluate_all_metrics(ref_t, est_t, snr_db=snr_db)
-        p4_rows.append(
-            {
-                "policy": pol_name,
-                "nmse_db": round(m["nmse_db"], 3),
-                "sgcs": round(m["sgcs"], 4),
-                "rate_bps_hz": round(m["rate_bps_hz"], 4),
-                "genie_rate_bps_hz": round(m["genie_rate_bps_hz"], 4),
-                "num_switches": ctrl.num_switches if pol_name == "monitor_fallback" else 0,
-            }
+    p4_raw = pd.DataFrame(p4_seed_rows)
+    p4_df = (
+        p4_raw.groupby("policy", sort=False, as_index=False)
+        .agg(
+            nmse_db_mean=("nmse_db", "mean"),
+            nmse_db_std=("nmse_db", "std"),
+            sgcs_mean=("sgcs", "mean"),
+            sgcs_std=("sgcs", "std"),
+            rate_mean=("rate_bps_hz", "mean"),
+            rate_std=("rate_bps_hz", "std"),
+            genie_rate=("genie_rate_bps_hz", "mean"),
+            switches_mean=("num_switches", "mean"),
         )
-    p4_df = pd.DataFrame(p4_rows)
+        .round(4)
+    )
+    p4_df["nmse_db_mean"] = p4_df["nmse_db_mean"].round(3)
+    p4_df["nmse_db_std"] = p4_df["nmse_db_std"].round(3)
     p4_df.to_csv("experiments/results/phase4_fallback_summary.csv", index=False)
 
     # =========================================================================
@@ -391,15 +425,15 @@ def run_phase2_4(cfg: Dict) -> None:
     axes[2].plot(xs, tl_df["legacy_rate"], color="#77AC30", alpha=0.7, linestyle="--", lw=1.4, label="Always Legacy Type-II")
     axes[2].plot(xs, tl_df["monitor_fallback_rate"], color="#A2142F", lw=2.0, label="Monitor + Fallback")
     axes[2].set_ylabel("Rate (bps/Hz @ 10 dB)")
-    axes[2].set_xlabel("Time Window Index (16 slots/window; 70 windows = 1,120 slots)")
+    axes[2].set_xlabel("Time Window Index (16 slots/window; 80 windows = 1,280 slots)")
     axes[2].legend(fontsize=8)
     axes[2].grid(True, alpha=0.3)
 
     # Regime transition lines
-    for bnd, lbl in [(0, "Clean"), (10, "BER=0.15"), (20, "Clean"), (30, "Coarse"), (40, "Mismatch"), (50, "DeepMIMO"), (60, "Clean")]:
+    for bnd, lbl in [(0, "Clean"), (10, "BER=0.15"), (20, "Clean"), (30, "Coarse"), (40, "Stale15m/s"), (50, "Mismatch"), (60, "DeepMIMO"), (70, "Clean")]:
         for ax in axes:
             ax.axvline(bnd, color="gray", linestyle=":", lw=1.0)
-        axes[0].text(bnd + 0.5, axes[0].get_ylim()[1] * 0.88, lbl, fontsize=8, fontweight="bold", color="#333333")
+        axes[0].text(bnd + 0.5, axes[0].get_ylim()[1] * 0.88, lbl, fontsize=7.5, fontweight="bold", color="#333333")
 
     fig.savefig(plots_dir / "phase4_closed_loop_timeline.png", dpi=200)
     plt.close(fig)
@@ -422,15 +456,15 @@ def run_phase2_4(cfg: Dict) -> None:
     md_lines.extend(
         [
             "",
-            "## Phase 4: Closed-Loop Fallback Evaluation (`B=64`, 1,120 slots across 7 regimes)",
+            "## Phase 4: Closed-Loop Fallback Evaluation (`B=64`, 3 seeds, 1,280 slots across 8 regimes)",
             "",
-            "| policy | nmse_db | sgcs | rate_bps_hz | genie_rate_bps_hz | num_switches |",
-            "| --- | --- | --- | --- | --- | --- |",
+            "| policy | nmse_db_mean | nmse_db_std | sgcs_mean | rate_mean | rate_std | genie_rate | switches_mean |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
     )
     for _, r in p4_df.iterrows():
         md_lines.append(
-            f"| {r['policy']} | {r['nmse_db']} | {r['sgcs']} | {r['rate_bps_hz']} | {r['genie_rate_bps_hz']} | {r['num_switches']} |"
+            f"| {r['policy']} | {r['nmse_db_mean']} | {r['nmse_db_std']} | {r['sgcs_mean']} | {r['rate_mean']} | {r['rate_std']} | {r['genie_rate']} | {r['switches_mean']} |"
         )
     Path("experiments/results/phase2_4_summary.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
