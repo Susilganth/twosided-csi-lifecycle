@@ -1,0 +1,6 @@
+True,healthy,feedback_path,encoder,decoder,environment
+healthy,172,4,1,0,10
+feedback_path,309,32,16,9,8
+encoder,0,2,511,48,0
+decoder,13,14,65,95,0
+environment,119,42,20,67,126
